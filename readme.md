@@ -1,4 +1,4 @@
-# Forge Steel
+# Fork from Forge Steel to quickly enable summoers before real release
 
 **FORGE STEEL** is a hero builder app for **DRAW STEEL**, designed by [Andy Aiken](mailto:andy.aiken@live.co.uk).
 
