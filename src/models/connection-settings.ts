@@ -3,4 +3,7 @@ export interface ConnectionSettings {
 	warehouseHost: string;
 	warehouseToken: string;
 	patreonConnected: boolean;
+	useSupabase: boolean;
+	supabaseUrl: string;
+	supabaseKey: string;
 }

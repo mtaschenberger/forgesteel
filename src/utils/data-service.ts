@@ -6,6 +6,7 @@ import { PatreonSession } from '@/models/patreon-connection';
 import { Playbook } from '@/models/playbook';
 import { Session } from '@/models/session';
 import { Sourcebook } from '@/models/sourcebook';
+import { SupabaseClient, createClient } from '@supabase/supabase-js';
 import localforage from 'localforage';
 
 export class DataService {
@@ -18,6 +19,7 @@ export class DataService {
 	private csrfToken: boolean;
 
 	private tokenHandlerHost: string;
+	private supabase: SupabaseClient | null = null;
 
 	constructor(settings: ConnectionSettings) {
 		this.settings = settings;
@@ -30,6 +32,10 @@ export class DataService {
 
 		// this.tokenHandlerHost = 'http://localhost:5000';
 		this.tokenHandlerHost = 'https://forgesteel-warehouse-b7wsk.ondigitalocean.app';
+
+		if (this.settings.useSupabase && this.settings.supabaseUrl && this.settings.supabaseKey) {
+			this.supabase = createClient(this.settings.supabaseUrl, this.settings.supabaseKey);
+		}
 	};
 
 	private getErrorMessage = (error: unknown) => {
@@ -94,6 +100,29 @@ export class DataService {
 	}
 
 	private async getLocalOrWarehouse<T>(key: string): Promise<T | null> {
+		if (this.settings.useSupabase && this.supabase) {
+			try {
+				const { data, error } = await this.supabase
+					.from('data')
+					.select('value')
+					.eq('key', key)
+					.single();
+
+				if (error) {
+					// if no data found, return null
+					if (error.code === 'PGRST116') {
+						return null;
+					}
+					console.error('Error fetching data from Supabase', error);
+					throw new Error(error.message);
+				}
+				return data?.value as T;
+			} catch (error) {
+				console.error('Error communicating with Supabase', error);
+				throw error;
+			}
+		}
+
 		axios.defaults.xsrfCookieName = 'csrf_access_token';
 		axios.defaults.xsrfHeaderName = 'X-CSRF-TOKEN';
 		if (this.settings.useWarehouse) {
@@ -119,6 +148,23 @@ export class DataService {
 	}
 
 	private async putLocalOrWarehouse<T>(key: string, value: T): Promise<T> {
+		if (this.settings.useSupabase && this.supabase) {
+			try {
+				const { error } = await this.supabase
+					.from('data')
+					.upsert({ key, value });
+
+				if (error) {
+					console.error('Error saving data to Supabase', error);
+					throw new Error(error.message);
+				}
+				return value;
+			} catch (error) {
+				console.error('Error communicating with Supabase', error);
+				throw error;
+			}
+		}
+
 		axios.defaults.xsrfCookieName = 'csrf_access_token';
 		axios.defaults.xsrfHeaderName = 'X-CSRF-TOKEN';
 		if (this.settings.useWarehouse) {
