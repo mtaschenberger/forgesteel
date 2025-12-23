@@ -1,4 +1,4 @@
-import { Alert, Button, Flex, Input, Space } from 'antd';
+import { Alert, Button, Divider, Flex, Input, Space } from 'antd';
 import { CloudServerOutlined, SaveFilled } from '@ant-design/icons';
 import { JSX, useState } from 'react';
 import { ConnectionSettings } from '@/models/connection-settings';
@@ -6,6 +6,7 @@ import { HeaderText } from '@/components/controls/header-text/header-text';
 import { Toggle } from '@/components/controls/toggle/toggle';
 import { Utils } from '@/utils/utils';
 import axios from 'axios';
+import { createClient } from '@supabase/supabase-js';
 
 interface Props {
 	connectionSettings: ConnectionSettings;
@@ -39,6 +40,27 @@ export const ConnectionSettingsPanel = (props: Props) => {
 	const setWarehouseToken = (value: string) => {
 		const copy = Utils.copy(connectionSettings);
 		copy.warehouseToken = value;
+		setConnectionSettings(copy);
+		setConnectionSettingsChanged(true);
+	};
+
+	const setUseSupabase = (value: boolean) => {
+		const copy = Utils.copy(connectionSettings);
+		copy.useSupabase = value;
+		setConnectionSettings(copy);
+		setConnectionSettingsChanged(true);
+	};
+
+	const setSupabaseUrl = (value: string) => {
+		const copy = Utils.copy(connectionSettings);
+		copy.supabaseUrl = value;
+		setConnectionSettings(copy);
+		setConnectionSettingsChanged(true);
+	};
+
+	const setSupabaseKey = (value: string) => {
+		const copy = Utils.copy(connectionSettings);
+		copy.supabaseKey = value;
 		setConnectionSettings(copy);
 		setConnectionSettingsChanged(true);
 	};
@@ -84,6 +106,33 @@ export const ConnectionSettingsPanel = (props: Props) => {
 			});
 	};
 
+	const testSupabaseConnection = async () => {
+		setTestingWarehouseConnection(true);
+		try {
+			const supabase = createClient(connectionSettings.supabaseUrl, connectionSettings.supabaseKey);
+			// Try to list tables or check health in some way.
+			// Since we might not know the tables, just checking if we can initialize client and maybe make a dummy query?
+			// But createClient doesn't validate connection immediately.
+			// Let's try to query 'data' table, or just a dummy query.
+			const { error } = await supabase.from('data').select('count', { count: 'exact', head: true });
+
+			if (error) {
+				throw error;
+			}
+
+			setTestStatusAlert(<Alert title='Success!' type='success' showIcon closable />);
+		} catch (error) {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const err = error as any;
+			setTestStatusAlert(<Alert title={`Unable to connect to Supabase: ${err.message}`} type='error' showIcon closable />);
+		} finally {
+			setTestingWarehouseConnection(false);
+			setTimeout(() => {
+				setTestStatusAlert(null);
+			}, 10000);
+		}
+	};
+
 	const saveWarehouseSettings = () => {
 		props.setConnectionSettings(connectionSettings);
 		setConnectionSettingsChanged(false);
@@ -113,22 +162,55 @@ export const ConnectionSettingsPanel = (props: Props) => {
 							value={connectionSettings.warehouseToken}
 							onChange={e => setWarehouseToken(e.target.value)}
 						/>
+						<Flex gap='small' justify='flex-end' wrap>
+							<Button
+								variant='solid'
+								loading={testingWarehouseConnection}
+								icon={<CloudServerOutlined />}
+								onClick={testWarehouseConnection}
+							>
+								Test Connection
+							</Button>
+						</Flex>
+					</>
+					: null
+			}
+			<Divider />
+			<Toggle
+				label='Connect with Supabase'
+				value={connectionSettings.useSupabase}
+				onChange={setUseSupabase}
+			/>
+			{
+				connectionSettings.useSupabase ?
+					<>
+						<HeaderText>Supabase URL</HeaderText>
+						<Input
+							placeholder='Supabase URL'
+							allowClear={true}
+							value={connectionSettings.supabaseUrl}
+							onChange={e => setSupabaseUrl(e.target.value)}
+						/>
+						<HeaderText>Supabase Key</HeaderText>
+						<Input.Password
+							placeholder='Supabase Key'
+							value={connectionSettings.supabaseKey}
+							onChange={e => setSupabaseKey(e.target.value)}
+						/>
+						<Flex gap='small' justify='flex-end' wrap>
+							<Button
+								variant='solid'
+								loading={testingWarehouseConnection}
+								icon={<CloudServerOutlined />}
+								onClick={testSupabaseConnection}
+							>
+								Test Connection
+							</Button>
+						</Flex>
 					</>
 					: null
 			}
 			<Flex gap='small' justify='flex-end' wrap>
-				{
-					connectionSettings.useWarehouse ?
-						<Button
-							variant='solid'
-							loading={testingWarehouseConnection}
-							icon={<CloudServerOutlined />}
-							onClick={testWarehouseConnection}
-						>
-							Test Connection
-						</Button>
-						: null
-				}
 				<Button
 					color='primary'
 					variant='solid'
